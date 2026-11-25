@@ -9,7 +9,8 @@
 A query returns the gallery clusters it was copied from; an empty list means no source.
 Thresholds are in `dedup.rules`, the branches in `dedup.branches`, their order in `Index.query`.
 """
+
 from .index import Answer, Index
 from .rules import RULES, Rules
 
-__all__ = ["Answer", "Index", "RULES", "Rules"]
+__all__ = ["RULES", "Answer", "Index", "Rules"]

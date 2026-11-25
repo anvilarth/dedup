@@ -1,7 +1,7 @@
 """Gallery index and the query cascade."""
-from dataclasses import dataclass, field
-from functools import lru_cache
+
 import json
+from dataclasses import dataclass, field
 from multiprocessing import Pool
 from pathlib import Path
 from time import perf_counter
@@ -19,24 +19,25 @@ FORMAT = 1
 
 @dataclass
 class Answer:
-    sources: list                                # gallery clusters the query was copied from; [] = none
-    steps: list = field(default_factory=list)    # branches that changed the answer
-    ms: dict = field(default_factory=dict)       # wall time per stage
+    sources: list  # gallery clusters the query was copied from; [] = none
+    steps: list = field(default_factory=list)  # branches that changed the answer
+    ms: dict = field(default_factory=dict)  # wall time per stage
 
 
 @dataclass
 class Query:
-    arr: np.ndarray          # decoded RGB, longest side 512
-    short: int               # native short side
-    img: Image.Image         # 256 px JPEG thumbnail, the rule input
-    sscd: np.ndarray         # query descriptor
+    arr: np.ndarray  # decoded RGB, longest side 512
+    short: int  # native short side
+    img: Image.Image  # 256 px JPEG thumbnail, the rule input
+    sscd: np.ndarray  # query descriptor
     sscd_scores: np.ndarray  # cosine to every gallery image
     grad: np.ndarray = None  # gradient-descriptor similarity to every gallery image
 
 
 class Index:
-    def __init__(self, keys, clusters, sscd, dhash, grad, gray, thumbs, face_keys, face_crops,
-                 models=None, rules=RULES):
+    def __init__(
+        self, keys, clusters, sscd, dhash, grad, gray, thumbs, face_keys, face_crops, models=None, rules=RULES
+    ):
         self.keys, self.cluster = list(keys), list(clusters)
         self.names = list(dict.fromkeys(self.cluster))
         cid = {c: i for i, c in enumerate(self.names)}
@@ -51,6 +52,7 @@ class Index:
         for i, c in enumerate(self.cl):
             self.members.setdefault(int(c), []).append(i)
         self._faces = self._dhash = None
+        self._templates = {}
 
     def __len__(self):
         return len(self.keys)
@@ -70,8 +72,9 @@ class Index:
                 thumbs.append(jpg)
                 if n % 1000 == 0:
                     log(f"decoded {n}/{len(keys)}")
-        sscd = np.concatenate([models.sscd([Image.fromarray(a) for a in arrs[i:i + 256]])
-                               for i in range(0, len(arrs), 256)]).astype(np.float32)
+        sscd = np.concatenate(
+            [models.sscd([Image.fromarray(a) for a in arrs[i : i + 256]]) for i in range(0, len(arrs), 256)]
+        ).astype(np.float32)
         dhash = np.stack([dhash_bits(a) for a in arrs])
         small = [open_jpeg(t) for t in thumbs]
         grad = np.stack([gradient_descriptor(im) for im in small])
@@ -90,9 +93,17 @@ class Index:
         path = Path(path)
         path.mkdir(parents=True, exist_ok=True)
         lens = np.array([len(t) for t in self.thumbs], np.int64)
-        np.savez(path / "arrays.npz", sscd=self.sscd, dhash=self.dhash, grad=self.grad, gray=self.gray,
-                 thumb_len=lens, thumbs=np.frombuffer(b"".join(self.thumbs), np.uint8),
-                 face_keys=np.array(self.face_keys, np.int64), face_crops=self.face_crops)
+        np.savez(
+            path / "arrays.npz",
+            sscd=self.sscd,
+            dhash=self.dhash,
+            grad=self.grad,
+            gray=self.gray,
+            thumb_len=lens,
+            thumbs=np.frombuffer(b"".join(self.thumbs), np.uint8),
+            face_keys=np.array(self.face_keys, np.int64),
+            face_crops=self.face_crops,
+        )
         (path / "meta.json").write_text(json.dumps({"format": FORMAT, "keys": self.keys, "clusters": self.cluster}))
 
     @classmethod
@@ -101,9 +112,20 @@ class Index:
         meta = json.loads((path / "meta.json").read_text())
         z = np.load(path / "arrays.npz")
         raw, ends = z["thumbs"].tobytes(), np.cumsum(z["thumb_len"])
-        thumbs = [raw[a:b] for a, b in zip(np.r_[0, ends[:-1]], ends)]
-        return cls(meta["keys"], meta["clusters"], z["sscd"], z["dhash"], z["grad"], z["gray"], thumbs,
-                   z["face_keys"].tolist(), z["face_crops"], models, rules)
+        thumbs = [raw[a:b] for a, b in zip(np.r_[0, ends[:-1]], ends, strict=True)]
+        return cls(
+            meta["keys"],
+            meta["clusters"],
+            z["sscd"],
+            z["dhash"],
+            z["grad"],
+            z["gray"],
+            thumbs,
+            z["face_keys"].tolist(),
+            z["face_crops"],
+            models,
+            rules,
+        )
 
     # ---------- helpers used by the branches ----------
 
@@ -147,9 +169,10 @@ class Index:
             self._dhash = np.unpackbits(self.dhash, axis=1).astype(np.float32)
         return self._dhash
 
-    @lru_cache(maxsize=512)
     def face_templates(self, j):
-        return face_templates(self.face_crops[j])
+        if j not in self._templates:
+            self._templates[j] = face_templates(self.face_crops[j])
+        return self._templates[j]
 
     # ---------- query ----------
 
@@ -172,7 +195,7 @@ class Index:
         d = self.models.sscd([Image.fromarray(arr)])[0]
         q = Query(arr, short, img, d, self.sscd @ d)
         C = self.background(self.cluster_max(q.sscd_scores))
-        ans = [int(c) for c in np.flatnonzero((C >= R.retrieval.threshold) & (C >= C.max() - R.retrieval.gap))]
+        ans = [int(c) for c in np.flatnonzero((R.retrieval.threshold <= C) & (C.max() - R.retrieval.gap <= C))]
         base = list(ans)
         tick("sscd")
 

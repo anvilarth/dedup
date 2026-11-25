@@ -1,4 +1,5 @@
 """Homographies between matched keypoints and what the aligned source leaves unexplained."""
+
 import cv2
 import numpy as np
 
@@ -37,11 +38,15 @@ def gate_features(a, b, k0, k1):
     valid = cv2.warpPerspective(np.ones(b.size[::-1], np.uint8), H, (w, h)) > 0
     ax, ay, am = _orient(ga)
     bx, by, bm = _orient(gb)
-    cos2 = (ax * bx + ay * by) ** 2 / np.maximum(am ** 2 * bm ** 2, 1e-6)
+    cos2 = (ax * bx + ay * by) ** 2 / np.maximum(am**2 * bm**2, 1e-6)
     weight = np.minimum(am, bm) * valid
-    return dict(inliers=int(inl.sum()), residual=float(np.median(np.linalg.norm(proj - k0[inl], axis=1))),
-                coverage=float(np.ptp(k0[inl, 0]) / w * np.ptp(k0[inl, 1]) / h),
-                agreement=float((cos2 * weight).sum() / max(weight.sum(), 1e-6)), overlap=float(valid.mean()))
+    return dict(
+        inliers=int(inl.sum()),
+        residual=float(np.median(np.linalg.norm(proj - k0[inl], axis=1))),
+        coverage=float(np.ptp(k0[inl, 0]) / w * np.ptp(k0[inl, 1]) / h),
+        agreement=float((cos2 * weight).sum() / max(weight.sum(), 1e-6)),
+        overlap=float(valid.mean()),
+    )
 
 
 def _warp(q, g, H):

@@ -1,5 +1,6 @@
 """Branches of the cascade. Each one takes the index, the query state and its rule, and returns the
 clusters to add (or drop). The order and the conditions that run them are in `Index.query`."""
+
 import numpy as np
 from PIL import Image
 
@@ -16,7 +17,7 @@ def face(ix, q, existing, rule):
     if crop is None:
         return None
     ids = np.argsort(-(ix.face_vectors() @ faces.vectors([crop])[0]), kind="stable")
-    short = [int(j) for j in ids if ix.cl[ix.face_keys[j]] != existing][:rule.k]
+    short = [int(j) for j in ids if ix.cl[ix.face_keys[j]] != existing][: rule.k]
     qg = face_gradients(crop)
     verified = {}
     for j in short:
@@ -67,7 +68,7 @@ def second_source(ix, q, ans, rule):
         for c, i in ix.shortlist(scores, rule.k + len(ans)).items():
             if c not in ans and c not in cands and len(cands) < 2 * rule.k:
                 cands[c] = i
-    if dominant_share(np.asarray(q.img)) > rule.dominant:     # flat graphics align with anything
+    if dominant_share(np.asarray(q.img)) > rule.dominant:  # flat graphics align with anything
         return []
     add = []
     for c, i in cands.items():
@@ -75,9 +76,14 @@ def second_source(ix, q, ans, rule):
             continue
         b = ix.thumb(ix.best_member(c, q.sscd))
         f = gate_features(q.img, b, *ix.models.match(q.img, b))
-        if (f and f["inliers"] >= rule.inliers and f["residual"] <= rule.residual_px
-                and f["agreement"] >= rule.agreement and f["coverage"] >= rule.coverage
-                and f["overlap"] >= rule.overlap):
+        if (
+            f
+            and f["inliers"] >= rule.inliers
+            and f["residual"] <= rule.residual_px
+            and f["agreement"] >= rule.agreement
+            and f["coverage"] >= rule.coverage
+            and f["overlap"] >= rule.overlap
+        ):
             add.append(c)
     return add
 
@@ -89,8 +95,10 @@ def collage(ix, q, base, rule, retrieval):
     if len(boxes) < 2:
         return []
     sy, sx = q.arr.shape[0] / th.shape[0], q.arr.shape[1] / th.shape[1]
-    crops = [Image.fromarray(q.arr[round(y0 * sy):round(y1 * sy), round(x0 * sx):round(x1 * sx)])
-             for x0, y0, x1, y1 in boxes]
+    crops = [
+        Image.fromarray(q.arr[round(y0 * sy) : round(y1 * sy), round(x0 * sx) : round(x1 * sx)])
+        for x0, y0, x1, y1 in boxes
+    ]
     C = ix.background(ix.cluster_max_rows(ix.models.sscd(crops) @ ix.sscd.T))
     hits = [{int(t) for t in np.flatnonzero((c >= rule.panel_threshold) & (c >= c.max() - retrieval.gap))} for c in C]
     nonempty = [h for h in hits if h]
@@ -145,4 +153,3 @@ def detail(ix, q, ans, keep, rule):
     if un[top] > rule.max_best:
         return []
     return [c for c in un if c != top and c not in keep and un[c] - un[top] >= rule.min_gap]
-

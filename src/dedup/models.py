@@ -1,24 +1,31 @@
 """Model weights and lazy model wrappers: SSCD, MatchAnything-ELoFTR, YuNet + SFace."""
+
 import hashlib
 import os
-from pathlib import Path
+import shutil
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import cv2
 import numpy as np
 
 from .rules import MATCH_CONF, MATCH_SIDE, MATCHER, MATCHER_REVISION, SSCD_SIDE
 
-WEIGHTS = {
+ZOO = "https://github.com/opencv/opencv_zoo/raw"
+WEIGHTS = {  # name: (url, sha256)
     "sscd_disc_mixup.torchscript.pt": (
         "https://dl.fbaipublicfiles.com/sscd-copy-detection/sscd_disc_mixup.torchscript.pt",
-        "9f26bd4c848cc19b73d2ae92eea6e04886f61a7b764ceb7a13aeee62e6a6db56"),
+        "9f26bd4c848cc19b73d2ae92eea6e04886f61a7b764ceb7a13aeee62e6a6db56",
+    ),
     "face_detection_yunet_2023mar.onnx": (
-        "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
-        "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"),
+        f"{ZOO}/f12e12798e8314f7c074a6656816c048dcc95b7a/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+        "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+    ),
     "face_recognition_sface_2021dec.onnx": (
-        "https://github.com/opencv/opencv_zoo/raw/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx",
-        "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79"),
+        f"{ZOO}/ba91a3b91d00d76e86540d4013f944bd6b514e39/models/face_recognition_sface/face_recognition_sface_2021dec.onnx",
+        "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79",
+    ),
 }
 
 
@@ -26,27 +33,62 @@ def weights_dir():
     return Path(os.environ.get("DEDUP_WEIGHTS", Path.home() / ".cache/dedup"))
 
 
+def _url(name):
+    """`$DEDUP_WEIGHTS_MIRROR/<name>` when a mirror is set, else the upstream URL."""
+    mirror = os.environ.get("DEDUP_WEIGHTS_MIRROR")
+    return f"{mirror.rstrip('/')}/{name}" if mirror else WEIGHTS[name][0]
+
+
+def _sha256(path):
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def weight(name):
-    """Local path of a weight file; downloaded and sha256-checked on first use."""
+    """Local path of a weight file: downloaded on first use, sha256-checked once. A verified file
+    leaves a `.ok` stamp with its size and mtime, so later loads skip hashing."""
     path = weights_dir() / name
-    url, sha = WEIGHTS[name]
-    if not path.exists():
+    sha = WEIGHTS[name][1]
+    stamp = path.with_name(path.name + ".ok")
+    st = path.stat() if path.exists() else None
+    if st and stamp.exists() and stamp.read_text() == f"{sha} {st.st_size} {st.st_mtime_ns}":
+        return path
+    if st is None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".part")
-        urllib.request.urlretrieve(url, tmp)
-        tmp.rename(path)
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        tmp = path.with_name(path.name + ".part")
+        with urllib.request.urlopen(_url(name)) as r, tmp.open("wb") as f:
+            shutil.copyfileobj(r, f, 1 << 20)
+        tmp.replace(path)
+    digest = _sha256(path)
     if digest != sha:
-        raise RuntimeError(f"{path}: sha256 {digest}, expected {sha}")
+        path.unlink()
+        raise RuntimeError(f"{name}: sha256 {digest}, expected {sha}; the file was removed, run again")
+    st = path.stat()
+    stamp.write_text(f"{sha} {st.st_size} {st.st_mtime_ns}")
     return path
+
+
+def download(matcher=True, log=print):
+    """Fetch every weight in parallel, plus the pinned matcher snapshot from the Hugging Face Hub."""
+    with ThreadPoolExecutor(len(WEIGHTS)) as pool:
+        for path in pool.map(weight, WEIGHTS):
+            log(f"ok {path}")
+    if matcher:
+        from huggingface_hub import snapshot_download
+
+        log(f"ok {snapshot_download(MATCHER, revision=MATCHER_REVISION)}")
 
 
 class Faces:
     """YuNet detection on an upscaled thumbnail, SFace alignment and 128-d vectors."""
 
     def __init__(self):
-        self.detector = cv2.FaceDetectorYN.create(str(weight("face_detection_yunet_2023mar.onnx")), "",
-                                                  (320, 320), 0.75)
+        self.detector = cv2.FaceDetectorYN.create(
+            str(weight("face_detection_yunet_2023mar.onnx")), "", (320, 320), 0.75
+        )
         self.model = cv2.FaceRecognizerSF.create(str(weight("face_recognition_sface_2021dec.onnx")), "")
 
     def crop(self, rgb):
@@ -85,7 +127,7 @@ def face_templates(crop):
 def face_score(query_grad, templates, radius=9):
     """Best normalised correlation of the templates inside the query face: the same face pixels,
     not only the same person."""
-    region = query_grad[40 - radius:84 + radius, 33 - radius:79 + radius]
+    region = query_grad[40 - radius : 84 + radius, 33 - radius : 79 + radius]
     return max(float(cv2.matchTemplate(region, t, cv2.TM_CCORR_NORMED).max()) for t in templates)
 
 
@@ -94,9 +136,11 @@ class Models:
 
     def __init__(self, device=None):
         import torch
+
         self.torch = torch
-        self.device = device or ("mps" if torch.backends.mps.is_available() else
-                                 "cuda" if torch.cuda.is_available() else "cpu")
+        self.device = device or (
+            "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"
+        )
         self._sscd = self._matcher = self._faces = None
 
     def sscd(self, images, bs=64):
@@ -109,8 +153,15 @@ class Models:
         out = []
         with torch.no_grad():
             for i in range(0, len(images), bs):
-                x = torch.stack([torch.from_numpy(np.asarray(im.resize((SSCD_SIDE, SSCD_SIDE)), np.uint8).copy())
-                                 .permute(2, 0, 1).float() / 255 for im in images[i:i + bs]])
+                x = torch.stack(
+                    [
+                        torch.from_numpy(np.asarray(im.resize((SSCD_SIDE, SSCD_SIDE)), np.uint8).copy())
+                        .permute(2, 0, 1)
+                        .float()
+                        / 255
+                        for im in images[i : i + bs]
+                    ]
+                )
                 y = self._sscd(((x - mean) / std).to(self.device)).float()
                 out.append(torch.nn.functional.normalize(y, dim=-1).cpu())
         return torch.cat(out).numpy() if out else np.zeros((0, 512), np.float32)
@@ -121,14 +172,16 @@ class Models:
         torch = self.torch
         if self._matcher is None:
             from transformers import AutoImageProcessor, AutoModelForKeypointMatching
+
             self._proc = AutoImageProcessor.from_pretrained(MATCHER, revision=MATCHER_REVISION)
             self._matcher = AutoModelForKeypointMatching.from_pretrained(MATCHER, revision=MATCHER_REVISION)
             self._matcher = self._matcher.eval().to(self.device)
         x = self._proc([[a, b]], return_tensors="pt", size={"height": MATCH_SIDE, "width": MATCH_SIDE}).to(self.device)
         with torch.no_grad():
             o = self._matcher(**x)
-        r, = self._proc.post_process_keypoint_matching(o, [[(a.height, a.width), (b.height, b.width)]],
-                                                        threshold=MATCH_CONF)
+        (r,) = self._proc.post_process_keypoint_matching(
+            o, [[(a.height, a.width), (b.height, b.width)]], threshold=MATCH_CONF
+        )
         return r["keypoints0"].cpu().numpy().astype(np.float32), r["keypoints1"].cpu().numpy().astype(np.float32)
 
     @property

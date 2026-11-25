@@ -1,4 +1,5 @@
 """Decoding and cheap image descriptors."""
+
 import io
 import subprocess
 
@@ -21,8 +22,9 @@ def decode(path, side=SIDE):
         try:
             raw = subprocess.check_output(["magick", str(path), "png:-"], stderr=subprocess.DEVNULL)
         except Exception:
-            raw = subprocess.check_output(["sips", "-s", "format", "png", str(path), "--out", "/dev/stdout"],
-                                          stderr=subprocess.DEVNULL)
+            raw = subprocess.check_output(
+                ["sips", "-s", "format", "png", str(path), "--out", "/dev/stdout"], stderr=subprocess.DEVNULL
+            )
         im = Image.open(io.BytesIO(raw))
         im.load()
     im = ImageOps.exif_transpose(im)
@@ -59,8 +61,9 @@ def gradient_descriptor(image):
     """8x8 cells x 9 unsigned orientation bins of a 128 px gray image; L2 per cell and overall.
     Keeps the layout of a sketch or a stylised copy when the appearance changes."""
     gray = cv2.cvtColor(np.asarray(image.resize((128, 128))), cv2.COLOR_RGB2GRAY)
-    mag, angle = cv2.cartToPolar(cv2.Sobel(gray, cv2.CV_32F, 1, 0), cv2.Sobel(gray, cv2.CV_32F, 0, 1),
-                                 angleInDegrees=True)
+    mag, angle = cv2.cartToPolar(
+        cv2.Sobel(gray, cv2.CV_32F, 1, 0), cv2.Sobel(gray, cv2.CV_32F, 0, 1), angleInDegrees=True
+    )
     bins = (angle % 180 / 20).astype(np.int32).clip(0, 8)
     hist = np.bincount((CELL + bins).ravel(), weights=mag.ravel(), minlength=576).reshape(64, 9)
     hist /= np.maximum(np.linalg.norm(hist, axis=1, keepdims=True), 1e-9)
@@ -77,13 +80,14 @@ def gray_share(image, side=128):
 
 def dhash_bits(arr):
     import imagehash
+
     return np.packbits(imagehash.dhash(Image.fromarray(arr)).hash.ravel())
 
 
 def dominant_share(x, bins=8):
     """Share of pixels in the most common colour bin: near 1 for flat graphics, low for photos."""
     b = np.clip((x.reshape(-1, 3) / 256 * bins).astype(int), 0, bins - 1)
-    v = np.bincount((b[:, 0] * bins + b[:, 1]) * bins + b[:, 2], minlength=bins ** 3)
+    v = np.bincount((b[:, 0] * bins + b[:, 1]) * bins + b[:, 2], minlength=bins**3)
     return float(v.max() / max(v.sum(), 1))
 
 
@@ -101,8 +105,8 @@ def _seam_profile(a, axis):
     d = np.abs(np.diff(a, axis=1)).sum(2)
     n = d.shape[1]
     pad = np.full((h, n + 12), np.nan, np.float32)
-    pad[:, 6:6 + n] = d
-    nb = np.stack([pad[:, 6 + o:6 + o + n] for o in OFFSETS])
+    pad[:, 6 : 6 + n] = d
+    nb = np.stack([pad[:, 6 + o : 6 + o + n] for o in OFFSETS])
     with np.errstate(all="ignore"):
         strength = d.mean(0) / (np.nanmean(nb, axis=(0, 1)) + 1.0)
         coverage = (d > np.maximum(np.nanmax(nb, axis=0), 6.0)).mean(0)
@@ -112,8 +116,9 @@ def _seam_profile(a, axis):
 def _hist_distance(p, q):
     def h(x):
         b = np.clip((x.reshape(-1, 3) / 256 * HIST_BINS).astype(int), 0, HIST_BINS - 1)
-        v = np.bincount((b[:, 0] * HIST_BINS + b[:, 1]) * HIST_BINS + b[:, 2], minlength=HIST_BINS ** 3)
+        v = np.bincount((b[:, 0] * HIST_BINS + b[:, 1]) * HIST_BINS + b[:, 2], minlength=HIST_BINS**3)
         return v / max(v.sum(), 1)
+
     return float(np.abs(h(p) - h(q)).sum())
 
 
@@ -133,7 +138,7 @@ def _best_cut(a, cov_thr, str_thr, cache, box, axes=(1, 0), hist_thr=0.0, flat_t
         f = flat[lo:hi]
         if f.any():
             runs = np.flatnonzero(np.diff(np.r_[0, f.astype(int), 0]))
-            for r0, r1 in zip(runs[::2], runs[1::2]):
+            for r0, r1 in zip(runs[::2], runs[1::2], strict=True):
                 if r0 > 0 and r1 < len(xs) and 1 <= r1 - r0 <= side * 0.08:
                     mid = (r0 + r1) // 2
                     ok[mid], score[mid] = True, max(score[mid], 5.0)
@@ -176,7 +181,10 @@ def panels(a, cov_thr, str_thr, hist_thr=0.0, flat_thr=1.0, depth=DEPTH, box=Non
     args = (cov_thr, str_thr, hist_thr, flat_thr)
     if cross is not None and depth >= 2:
         y = cross[2]
-        parts = [q for sub, bx in parts
-                 for q in _split(sub, bx, 1 - axis, y - (bx[1] - box[1] if axis == 1 else bx[0] - box[0]))]
+        parts = [
+            q
+            for sub, bx in parts
+            for q in _split(sub, bx, 1 - axis, y - (bx[1] - box[1] if axis == 1 else bx[0] - box[0]))
+        ]
         return [b for sub, bx in parts for b in panels(sub, *args, depth - 2, bx, cache)]
     return [b for sub, bx in parts for b in panels(sub, *args, depth - 1, bx, cache)]

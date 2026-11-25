@@ -1,12 +1,13 @@
 """Small synthetic gallery: textured images, each its own cluster, plus a two-image cluster."""
+
 import os
-from pathlib import Path
 
 import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from dedup import Index, RULES
+from dedup import RULES, Index
+from dedup.__main__ import check
 from dedup.image import gradient_descriptor, open_jpeg, panels, thumb_jpeg
 
 
@@ -30,7 +31,7 @@ def gallery(tmp_path_factory):
         p = root / f"g{i}.png"
         picture(i).save(p)
         paths[f"g{i}"], clusters[f"g{i}"] = p, f"c{i}"
-    clusters["g1"] = "c0"                       # two members in one cluster
+    clusters["g1"] = "c0"  # two members in one cluster
     index = Index.build(paths, clusters, workers=2, log=lambda m: None)
     out = root / "index.dedup"
     index.save(out)
@@ -70,7 +71,8 @@ def test_unrelated_image_has_no_source(gallery):
 
 def test_gradient_descriptor_is_unit_norm():
     v = gradient_descriptor(picture(3))
-    assert v.shape == (576,) and abs(float(np.linalg.norm(v)) - 1) < 1e-5
+    assert v.shape == (576,)
+    assert abs(float(np.linalg.norm(v)) - 1) < 1e-5
 
 
 def test_two_panel_collage_is_split():
@@ -86,6 +88,5 @@ def test_two_panel_collage_is_split():
 @pytest.mark.parity
 @pytest.mark.skipif(not os.environ.get("DEDUP_PARITY_INDEX"), reason="no reference run")
 def test_parity_with_reference():
-    from dedup.__main__ import check
     n = int(os.environ.get("DEDUP_PARITY_N", "0"))
     assert check(os.environ["DEDUP_PARITY_INDEX"], os.environ["DEDUP_PARITY_EXPECTED"], n)

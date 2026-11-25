@@ -1,8 +1,20 @@
 [project]
-name = "dedup"
+name = "image-dedup"
 version = "0.1.0"
 description = "Image copy detection: SSCD retrieval plus a cascade of verified rescue branches"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Andrei Filatov" }]
 requires-python = ">=3.11"
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Image Recognition",
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+]
+keywords = ["copy detection", "near-duplicate", "deduplication", "image retrieval", "sscd"]
 dependencies = [
   "numpy>=2",
   "pillow>=11",
@@ -10,17 +22,58 @@ dependencies = [
   "imagehash>=4.3",
   "torch>=2.4",
   "transformers>=5.0",
+  "huggingface-hub>=0.30",
 ]
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
 
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8", "pre-commit>=4", "build>=1.2", "twine>=6"]
+
+[project.scripts]
+dedup = "dedup.__main__:main"
+
+[project.urls]
+Source = "https://github.com/anvilarth/image-dedup"
+Changelog = "https://github.com/anvilarth/image-dedup/blob/main/CHANGELOG.md"
+
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
-[tool.setuptools]
-packages = ["dedup"]
+[tool.setuptools.packages.find]
+where = ["src"]
 
 [tool.pytest.ini_options]
+minversion = "8"
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
+xfail_strict = true
+log_level = "INFO"
+filterwarnings = ["error", "ignore:`torch.jit.load` is deprecated:FutureWarning", "ignore::DeprecationWarning"]
 markers = ["parity: compares with a saved reference run (needs DEDUP_PARITY_INDEX and DEDUP_PARITY_EXPECTED)"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+extend-select = ["B", "I", "UP", "SIM", "C4", "PIE", "RUF", "PL", "PT", "RET", "PTH", "NPY"]
+ignore = ["PLR0912", "PLR0913", "PLR0915", "PLR2004", "PLR0911", "PLW2901", "RUF001", "RUF002", "RUF003", "SIM108",
+  "C408", "RUF005", "PLR0917",
+  "PLC0415",  # torch, transformers and imagehash load lazily: importing dedup stays cheap
+]
+isort.known-first-party = ["dedup"]
+
+[tool.codespell]
+ignore-words-list = "ans,nd,te"
+
+[tool.repo-review]
+ignore = [
+  "PY004",                    # README is the documentation for now
+  "PY007",                    # no task runner: three commands in the README
+  "MY100", "PC140",           # no type annotations yet
+  "PC170",                    # no reStructuredText
+  "PC180",                    # markdown formatter: not needed for two files
+  "PC901", "PC902", "PC903",  # pre-commit.ci is not used on a private repository
+]
