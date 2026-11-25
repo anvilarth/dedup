@@ -1,5 +1,6 @@
 """Model weights and lazy model wrappers: SSCD, MatchAnything-ELoFTR, YuNet + SFace."""
 
+import contextlib
 import hashlib
 import os
 import shutil
@@ -67,10 +68,8 @@ def weight(name):
         path.unlink()
         raise RuntimeError(f"{name}: sha256 {digest}, expected {sha}; the file was removed, run again")
     st = path.stat()
-    try:
+    with contextlib.suppress(OSError):  # a read-only weights folder: verified, just not stamped
         stamp.write_text(f"{sha} {st.st_size} {int(st.st_mtime)}")
-    except OSError:  # a read-only weights folder: verified, just not stamped
-        pass
     return path
 
 

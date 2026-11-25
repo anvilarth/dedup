@@ -5,7 +5,8 @@ IMAGE="${1:-image-dedup}"
 DIR="$(mktemp -d "$PWD/.smoke-XXXXXX")"   # under $PWD: Colima shares only the home folder
 trap 'rm -rf "$DIR"' EXIT
 chmod 777 "$DIR"
-docker run --rm -v "$DIR:/data" --entrypoint python "$IMAGE" -c '
+RUN="docker run --rm --user $(id -u):$(id -g) -v $DIR:/data"   # files stay removable by the caller
+$RUN --entrypoint python "$IMAGE" -c '
 import json
 import numpy as np
 from PIL import Image, ImageDraw
@@ -23,8 +24,8 @@ for i in range(12):
         im.crop((40, 30, 440, 330)).save("/data/q.jpg", quality=50)
 json.dump(g, open("/data/gallery.json", "w"))
 '
-docker run --rm --network none -v "$DIR:/data" "$IMAGE" build /data/gallery.json /data/gallery.dedup
-OUT="$(docker run --rm --network none -v "$DIR:/data" "$IMAGE" query /data/gallery.dedup /data/q.jpg)"
+$RUN --network none "$IMAGE" build /data/gallery.json /data/gallery.dedup
+OUT="$($RUN --network none "$IMAGE" query /data/gallery.dedup /data/q.jpg)"
 echo "$OUT"
 echo "$OUT" | grep -q '"sources": \["c1"\]'
 echo "smoke ok"
