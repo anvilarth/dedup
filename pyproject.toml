@@ -1,0 +1,26 @@
+[project]
+name = "dedup"
+version = "0.1.0"
+description = "Image copy detection: SSCD retrieval plus a cascade of verified rescue branches"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=2",
+  "pillow>=11",
+  "opencv-python-headless>=4.10",
+  "imagehash>=4.3",
+  "torch>=2.4",
+  "transformers>=5.0",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["dedup"]
+
+[tool.pytest.ini_options]
+markers = ["parity: compares with a saved reference run (needs DEDUP_PARITY_INDEX and DEDUP_PARITY_EXPECTED)"]
