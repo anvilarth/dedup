@@ -62,7 +62,11 @@ def check(path, expected, n=0):
 
 def main(argv=None):
     cmd, *args = (sys.argv[1:] if argv is None else argv) or ["help"]
-    if cmd == "download":
+    if cmd in ("--version", "version"):
+        from . import __version__
+
+        print(__version__)
+    elif cmd == "download":
         from .models import download
 
         download()

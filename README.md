@@ -46,6 +46,13 @@ docker build --build-arg TORCH=cu132 -t image-dedup:cuda .
 docker run --rm --gpus all -v "$PWD/data:/data" image-dedup:cuda query /data/gallery.dedup /data/q.jpg
 ```
 
+Prebuilt images (private registry of the repository; `docker login ghcr.io` first):
+
+```bash
+docker pull ghcr.io/anvilarth/image-dedup:0.1.0        # CPU
+docker pull ghcr.io/anvilarth/image-dedup:0.1.0-cuda   # CUDA 13.2
+```
+
 `$DEDUP_DEVICE` (`cuda`, `cuda:1`, `cpu`, `mps`) overrides the device choice. Inside a container on a
 Mac there is no MPS, so queries run on CPU and are several times slower than native.
 
@@ -149,8 +156,10 @@ Planned, in order of risk:
 
 ## Releasing
 
-A published GitHub release builds the sdist and wheel, runs `twine check` and uploads to PyPI through
-trusted publishing (`.github/workflows/release.yml`, environment `pypi`). The distribution is
+A published GitHub release builds the sdist and wheel, runs `twine check`, pushes the CPU and CUDA
+images to `ghcr.io/anvilarth/image-dedup` and, when the repository variable `PYPI_PUBLISH` is
+`true`, uploads to PyPI through trusted publishing (`.github/workflows/release.yml`, environment
+`pypi`). The distribution is
 `image-dedup`; the name `dedup` on PyPI belongs to another project.
 
 ## Citation of the components
