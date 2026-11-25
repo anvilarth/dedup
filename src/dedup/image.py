@@ -18,10 +18,10 @@ def decode(path, side=SIDE):
     try:
         im = Image.open(path)
         im.load()
-    except Exception:
+    except Exception:  # noqa: BLE001 - Pillow raises many types for formats it cannot open
         try:
             raw = subprocess.check_output(["magick", str(path), "png:-"], stderr=subprocess.DEVNULL)
-        except Exception:
+        except (OSError, subprocess.CalledProcessError):  # no ImageMagick or it failed: try sips
             raw = subprocess.check_output(
                 ["sips", "-s", "format", "png", str(path), "--out", "/dev/stdout"], stderr=subprocess.DEVNULL
             )

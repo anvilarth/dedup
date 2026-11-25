@@ -58,7 +58,7 @@ markers = ["parity: compares with a saved reference run (needs DEDUP_PARITY_INDE
 line-length = 120
 
 [tool.ruff.lint]
-extend-select = ["B", "I", "UP", "SIM", "C4", "PIE", "RUF", "PL", "PT", "RET", "PTH", "NPY"]
+extend-select = ["B", "BLE", "I", "UP", "SIM", "C4", "PIE", "RUF", "PL", "PT", "RET", "PTH", "NPY"]
 ignore = ["PLR0912", "PLR0913", "PLR0915", "PLR2004", "PLR0911", "PLW2901", "RUF001", "RUF002", "RUF003", "SIM108",
   "C408", "RUF005", "PLR0917",
   "PLC0415",  # torch, transformers and imagehash load lazily: importing dedup stays cheap
