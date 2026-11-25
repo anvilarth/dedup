@@ -37,8 +37,17 @@ docker run --rm -v "$PWD/data:/data" image-dedup query /data/gallery.dedup /data
 docker/smoke.sh image-dedup      # twelve synthetic images, one crop query, no network
 ```
 
-Inside a container there is no MPS on a Mac, so queries run on CPU and are several times slower
-than native.
+CUDA image (PyTorch 2.15 + CUDA 13.2, ~10 GB). The wheels carry their own CUDA libraries; the host
+needs the NVIDIA driver (R580 or newer, through CUDA 13 minor-version compatibility) and the NVIDIA
+Container Toolkit. Without a GPU the same image falls back to CPU.
+
+```bash
+docker build --build-arg TORCH=cu132 -t image-dedup:cuda .
+docker run --rm --gpus all -v "$PWD/data:/data" image-dedup:cuda query /data/gallery.dedup /data/q.jpg
+```
+
+`$DEDUP_DEVICE` (`cuda`, `cuda:1`, `cpu`, `mps`) overrides the device choice. Inside a container on a
+Mac there is no MPS, so queries run on CPU and are several times slower than native.
 
 Development:
 

@@ -44,10 +44,17 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        torch: [cpu, cu132]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
         with:
           persist-credentials: false
-      - run: docker build -t image-dedup .
-      - run: docker/smoke.sh image-dedup
+      - name: Free disk for the CUDA image
+        if: matrix.torch != 'cpu'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - run: docker build --build-arg TORCH=${{ matrix.torch }} -t image-dedup:${{ matrix.torch }} .
+      - run: docker/smoke.sh image-dedup:${{ matrix.torch }}   # no GPU on the runner: CPU fallback
       - run: docker image ls image-dedup

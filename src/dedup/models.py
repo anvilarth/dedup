@@ -140,8 +140,10 @@ class Models:
         import torch
 
         self.torch = torch
-        self.device = device or (
-            "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"
+        self.device = (
+            device
+            or os.environ.get("DEDUP_DEVICE")
+            or ("mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu")
         )
         self._sscd = self._matcher = self._faces = None
 
