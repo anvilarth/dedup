@@ -1,6 +1,7 @@
 """Gallery index and the query cascade."""
 
 import json
+import warnings
 from dataclasses import dataclass, field
 from multiprocessing import Pool
 from pathlib import Path
@@ -48,6 +49,12 @@ class Index:
         self.face_keys, self.face_crops = list(face_keys), face_crops
         self.models = models or Models()
         self.rules = rules
+        if len(self.names) < rules.retrieval.bg_ranks[1]:
+            warnings.warn(
+                f"{len(self.names)} clusters: background normalisation needs at least "
+                f"{rules.retrieval.bg_ranks[1]}, so SSCD answers are unreliable on this gallery",
+                stacklevel=2,
+            )
         self.members = {}
         for i, c in enumerate(self.cl):
             self.members.setdefault(int(c), []).append(i)

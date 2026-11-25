@@ -54,7 +54,7 @@ def weight(name):
     sha = WEIGHTS[name][1]
     stamp = path.with_name(path.name + ".ok")
     st = path.stat() if path.exists() else None
-    if st and stamp.exists() and stamp.read_text() == f"{sha} {st.st_size} {st.st_mtime_ns}":
+    if st and stamp.exists() and stamp.read_text() == f"{sha} {st.st_size} {int(st.st_mtime)}":
         return path
     if st is None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -67,7 +67,10 @@ def weight(name):
         path.unlink()
         raise RuntimeError(f"{name}: sha256 {digest}, expected {sha}; the file was removed, run again")
     st = path.stat()
-    stamp.write_text(f"{sha} {st.st_size} {st.st_mtime_ns}")
+    try:
+        stamp.write_text(f"{sha} {st.st_size} {int(st.st_mtime)}")
+    except OSError:  # a read-only weights folder: verified, just not stamped
+        pass
     return path
 
 

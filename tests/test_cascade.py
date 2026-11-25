@@ -90,3 +90,20 @@ def test_two_panel_collage_is_split():
 def test_parity_with_reference():
     n = int(os.environ.get("DEDUP_PARITY_N", "0"))
     assert check(os.environ["DEDUP_PARITY_INDEX"], os.environ["DEDUP_PARITY_EXPECTED"], n)
+
+
+def test_tiny_gallery_warns(gallery):
+    index, _ = gallery
+    with pytest.warns(UserWarning, match="background normalisation"):
+        Index(
+            index.keys[:3],
+            index.cluster[:3],
+            index.sscd[:3],
+            index.dhash[:3],
+            index.grad[:3],
+            index.gray[:3],
+            index.thumbs[:3],
+            [],
+            index.face_crops[:0],
+            index.models,
+        )

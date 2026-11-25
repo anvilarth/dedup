@@ -28,6 +28,18 @@ dedup query gallery.dedup q1.jpg q2.png
 dedup check gallery.dedup expected.json    # same answers as a reference run, latency per stage
 ```
 
+Docker (CPU, weights baked in, runs with `--network none`; image ~2.2 GB):
+
+```bash
+docker build -t image-dedup .
+docker run --rm -v "$PWD/data:/data" image-dedup build /data/gallery.json /data/gallery.dedup
+docker run --rm -v "$PWD/data:/data" image-dedup query /data/gallery.dedup /data/q.jpg
+docker/smoke.sh image-dedup      # twelve synthetic images, one crop query, no network
+```
+
+Inside a container there is no MPS on a Mac, so queries run on CPU and are several times slower
+than native.
+
 Development:
 
 ```bash
@@ -115,6 +127,8 @@ Planned, in order of risk:
 
 ## Scope and limits
 
+- Needs at least 10 gallery clusters: retrieval subtracts the mean score at ranks 3-9 (a warning
+  is raised below that).
 - Built for one gallery of a few thousand to tens of thousands of images; search is exact
   (brute-force inner products). A larger gallery needs an ANN index for SSCD and faces.
 - Answers are clusters, not single images: duplicates inside the gallery should share a cluster.
